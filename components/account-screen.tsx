@@ -28,7 +28,7 @@ export function AccountScreen() {
   return (
     <Screen title="Account">
       <List>
-        <ListRow leading={<Avatar name={name} src={user.picture || user.avatar} />} title={name} description={user.email ?? 'Signed in with KOOMPI ID'} />
+        <ListRow leading={<Avatar name={name} src={user.picture || user.avatar} />} title={name} description={user.email ?? (user.koompi_id ? 'Signed in with KOOMPI ID' : 'Signed in with Telegram')} />
       </List>
       <Section title="Settings">
         <List>

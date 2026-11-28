@@ -56,8 +56,8 @@ export function acceptSignIn(data: SignIn): boolean {
  * its place. The callback hands the sign-in back to this window, which
  * reloads signed in. Where popups are blocked, the whole page goes to KOOMPI
  * ID and comes back to the same page instead (inside a frame it can't: it
- * says to allow them). In Telegram it signs in with Telegram, on the same
- * KOOMPI ID account, without KOOMPI ID's page. For a button whose action needs an account, use
+ * says to allow them). In Telegram it signs in with Telegram on this app's
+ * own server, without KOOMPI ID's page. For a button whose action needs an account, use
  * requireSignIn (lib/require-sign-in.ts): it signs in, then the action goes on.
  */
 export const login = () => {
@@ -87,9 +87,10 @@ export function startSignIn(beforeLeaving?: Promise<unknown>): string | null {
     };
     if (telegramTried() !== 'failed') {
       window.localStorage.setItem(PENDING_SIGN_IN, JSON.stringify({ state, at: Date.now(), back }));
-      void telegramSignIn(state).then((redirect) => {
-        if (redirect) void Promise.resolve(beforeLeaving).finally(() => window.location.replace(redirect));
-        else if (framed) popupSignIn(state, back, beforeLeaving, framed);
+      void telegramSignIn().then((signIn) => {
+        if (signIn) {
+          if (acceptSignIn({ ...signIn, state })) void Promise.resolve(beforeLeaving).finally(() => window.location.reload());
+        } else if (framed) popupSignIn(state, back, beforeLeaving, framed);
         else fullPage();
       });
       return state;
@@ -117,47 +118,64 @@ function markTelegram(value: 'tried' | 'failed') {
 
 /**
  * In Telegram (lib/telegram.ts), who is signing in is already known: Telegram
- * signs what it hands the app, KOOMPI Cloud checks it with the bot linked to
- * the app (add_telegram) and signs them in on the KOOMPI ID account that
- * "Sign in with Telegram" on KOOMPI ID uses, so never a second one. The
- * callback's address (?code&state), or null when it can't be done (no bot
- * linked, opened without Telegram's data, offline): then KOOMPI ID's page.
+ * signs what it hands the app for its bot, and this app's server checks it
+ * (app/api/auth/telegram) and signs them in on their own account here
+ * (lib/users.ts): the one their KOOMPI ID has too, once KOOMPI ID says that
+ * Telegram account is theirs. No page and nobody else asked. The sign-in to
+ * keep (acceptSignIn), or null when it can't be done (no bot linked, opened
+ * without Telegram's data, offline): then KOOMPI ID's page.
  */
-async function telegramSignIn(state: string): Promise<string | null> {
+async function telegramSignIn(): Promise<SignIn | null> {
   markTelegram('tried');
   const app = await telegramApp();
-  let redirect: unknown = null;
   if (app?.initData) {
     try {
-      const res = await fetch(`${config.apiBaseUrl}/api/provider/telegram/${encodeURIComponent(config.clientId)}`, {
+      const res = await fetch('/api/auth/telegram', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ initData: app.initData, redirect_uri: config.redirectUri || undefined, state }),
+        body: JSON.stringify({ initData: app.initData }),
       });
-      if (res.ok) redirect = ((await res.json()) as { redirect?: unknown }).redirect;
+      if (res.ok) {
+        const data = (await res.json()) as { token?: unknown; user?: unknown };
+        if (typeof data.token === 'string' && data.token) return { accessToken: data.token, refreshToken: '', user: JSON.stringify(data.user ?? null) };
+      }
     } catch {}
   }
-  if (typeof redirect === 'string' && /^https?:\/\//.test(redirect)) return redirect;
   markTelegram('failed');
   return null;
 }
 
+/** Forget the sign-in on this device (logout without leaving the page). */
+function dropSignIn() {
+  window.localStorage.removeItem('access_token');
+  window.localStorage.removeItem('refresh_token');
+  window.localStorage.removeItem('user');
+}
+
 /**
- * Opened in Telegram signed out: signs in by itself, once per visit (a sign-in
- * that fails comes back to /?error=…, which must not start another). In
+ * Opened in Telegram: signs in by itself when signed out, once per visit (a
+ * KOOMPI ID sign-in that fails comes back to /?error=…, which must not start
+ * another). Signed in as another Telegram account than the one opening the
+ * app (two accounts on one phone), it signs that one in instead. In
  * components/telegram.tsx; elsewhere it does nothing.
  */
 export function signInFromTelegram(): void {
-  if (typeof window === 'undefined' || !isTelegram() || isAuthenticated() || !config.clientId || telegramTried()) return;
-  const state = crypto.randomUUID();
-  window.localStorage.setItem(PENDING_SIGN_IN, JSON.stringify({ state, at: Date.now(), back: window.location.pathname + window.location.search }));
-  void telegramSignIn(state).then((redirect) => {
-    let pending: { state?: string } | null = null;
-    try { pending = JSON.parse(window.localStorage.getItem(PENDING_SIGN_IN) ?? 'null'); } catch {}
-    // A tap on Sign in meanwhile started its own: that one goes on.
-    if (pending?.state !== state) return;
-    if (redirect && !isAuthenticated()) window.location.replace(redirect);
-    else window.localStorage.removeItem(PENDING_SIGN_IN);
+  if (typeof window === 'undefined' || !isTelegram()) return;
+  void telegramApp().then((app) => {
+    const opening = app?.initDataUnsafe?.user?.id;
+    const signedIn = (getUser() as { telegram_id?: unknown } | null)?.telegram_id;
+    if (isAuthenticated() && opening && signedIn && String(opening) !== String(signedIn)) dropSignIn();
+    if (isAuthenticated() || telegramTried()) return;
+    const state = crypto.randomUUID();
+    window.localStorage.setItem(PENDING_SIGN_IN, JSON.stringify({ state, at: Date.now(), back: window.location.pathname + window.location.search }));
+    void telegramSignIn().then((signIn) => {
+      let pending: { state?: string } | null = null;
+      try { pending = JSON.parse(window.localStorage.getItem(PENDING_SIGN_IN) ?? 'null'); } catch {}
+      // A tap on Sign in meanwhile started its own: that one goes on.
+      if (pending?.state !== state) return;
+      if (signIn && !isAuthenticated() && acceptSignIn({ ...signIn, state })) window.location.reload();
+      else window.localStorage.removeItem(PENDING_SIGN_IN);
+    });
   });
 }
 
@@ -248,8 +266,14 @@ export async function keepSession(): Promise<void> {
       return;
     }
     if (!res.ok) return;
-    const data = (await res.json()) as { token?: string | null };
-    if (data.token && getToken() === token) window.localStorage.setItem('access_token', data.token);
+    const data = (await res.json()) as { token?: string | null; user?: unknown; moved?: boolean };
+    if (!data.token || getToken() !== token) return;
+    window.localStorage.setItem('access_token', data.token);
+    // Their Telegram account was joined into their KOOMPI ID one: that account's things show after a reload.
+    if (data.moved) {
+      window.localStorage.setItem('user', JSON.stringify(data.user ?? null));
+      window.location.reload();
+    }
   } catch {
     // Offline or the server is restarting: the session is still good, try on the next page load.
   }
@@ -295,9 +319,7 @@ export const fetchWithAuth = async (url: string, options?: RequestInit) => {
  */
 export const logout = () => {
   if (typeof window !== 'undefined') {
-    window.localStorage.removeItem('access_token');
-    window.localStorage.removeItem('refresh_token');
-    window.localStorage.removeItem('user');
+    dropSignIn();
     window.location.href = '/';
   }
 };

@@ -30,18 +30,27 @@ const authToken =
 
 const client = createClient({ url, authToken });
 
-// The same statements as SCHEMA in lib/db.ts: change both together.
+// The same statements as SCHEMA in lib/db.ts: change both together. An older
+// users table (koompi_id NOT NULL, no user_key) is brought up to date when the
+// app starts (lib/db.ts upgradeUsers).
 await client.batch(
   [
     `CREATE TABLE IF NOT EXISTS users (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
-      koompi_id TEXT UNIQUE NOT NULL,
-      email TEXT NOT NULL,
+      user_key TEXT UNIQUE NOT NULL,
+      koompi_id TEXT UNIQUE,
+      telegram_id TEXT UNIQUE,
+      email TEXT,
       fullname TEXT,
       avatar TEXT,
       wallet_address TEXT,
       created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
       updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    )`,
+    `CREATE TABLE IF NOT EXISTS user_aliases (
+      old_key TEXT PRIMARY KEY,
+      user_key TEXT NOT NULL,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP
     )`,
     `CREATE TABLE IF NOT EXISTS todos (
       id TEXT PRIMARY KEY,

@@ -83,6 +83,8 @@ const book = async (slot: string) => {
 useResumeAfterSignIn<{ slot: string }>('book', ({ slot }) => book(slot));
 ```
 
+A person's things keep `userId(user)` (`lib/auth-server.ts`) in a column named `user_id`, or ending in `_user_id` (`buyer_user_id`): that is how their things follow them when their Telegram and KOOMPI ID sign-ins become one account (`lib/users.ts`). Never `koompi_id`, the email or the Telegram id there, and never require an email: someone from Telegram has none.
+
 - `requireSignIn` first in the click handler, before any `await`. The payload is plain values, plus `File`s at its top level (a photo).
 - A form that signs in first stays open with what was typed, in case they cancel (`components/todo/add-todo-form.tsx`). `useResumeAfterSignIn`'s third argument waits until the page has loaded what the action changes (`components/todo/todo-app.tsx`, `support-card.tsx`).
 - A page that is all the person's own (their to-dos, their bookings, their account) shows the welcome page with its one "Sign in with KOOMPI ID" button (`components/welcome.tsx`).
@@ -94,7 +96,8 @@ The app installs to a phone's home screen and opens as a Telegram Mini App (a bo
 - `app/brand.ts`: the name and colors of the icons and the install manifest. Rename the app there too. `app/manifest.ts`, `app/icon.svg`, `app/apple-icon.tsx` and `app/app-icon/` draw from it; design_app rewrites them with each design.
 - No service worker and no offline cache (next-pwa, Serwist, `sw.js`): each page is always the last deploy's, and the app installs without one.
 - In Telegram, `components/telegram.tsx` fits the app: Telegram's bars in its colors, Telegram's back button on inner pages, links to other sites in Telegram's browser. Outside Telegram it loads nothing. On a screen that needs it: `isTelegram()`, and `telegramApp()` for Telegram's own parts (`HapticFeedback`, the user's first name in `initDataUnsafe.user`; who they are for real comes from signing in).
-- Signing in inside Telegram: once a bot opens the app (KOOMPI Cloud's add_telegram), it signs people in by itself when it opens, with no KOOMPI ID page, on the same KOOMPI ID account that "Sign in with Telegram" uses, so nobody gets a second account. `login` and `requireSignIn` do the same in Telegram. Keep the Sign in button for anyone it can't sign in (the app opened from a bot not linked to it).
+- Signing in inside Telegram: once a bot opens the app (KOOMPI Cloud's add_telegram sets `TELEGRAM_BOT_ID`), it signs people in by itself when it opens, with no KOOMPI ID page: this app's server checks what Telegram signed for its bot (`app/api/auth/telegram`) and asks nobody else. `login` and `requireSignIn` do the same in Telegram. Keep the Sign in button for anyone it can't sign in (the app opened from a bot not linked to it).
+- One person, one account (`lib/users.ts`): someone from Telegram has a row of their own, with no email or KOOMPI ID yet. When they sign in with KOOMPI ID and KOOMPI ID says that Telegram account is theirs, the two become one and their things move with them. People are matched only by a sign-in that proves it, never by name or email.
 - Fixed bars and sheets keep clear of the notch and Telegram's buttons with `var(--safe-top)` and `var(--safe-bottom)`, never `env(safe-area-inset-*)` alone.
 - Telegram on the web shows the app in a frame: `next.config.js` lets Telegram and KOOMPI Cloud frame it (`frame-ancestors`). Keep both when changing headers.
 - Selling inside Telegram: digital goods and services (a subscription, premium features, in-app content) are paid in Telegram Stars (XTR), as Telegram's rules for Mini Apps require. Physical goods and services in person (a coffee, a delivery, a booking) can use ABA and KHQR (`lib/payments.ts`).

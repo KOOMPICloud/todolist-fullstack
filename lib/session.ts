@@ -31,12 +31,15 @@ const sign = (key: Buffer, body: string) => createHmac('sha256', key).update(bod
 /** The person's details worth keeping in the session (what the app's routes read). */
 function keptUser(user: AuthUser): AuthUser {
   const kept: AuthUser = {};
-  for (const field of ['_id', 'sub', 'id', 'email', 'fullname', 'name', 'avatar', 'picture', 'profile', 'wallet_address'] as const) {
+  for (const field of ['_id', 'sub', 'id', 'koompi_id', 'telegram_id', 'email', 'fullname', 'name', 'avatar', 'picture', 'profile', 'wallet_address'] as const) {
     const value = user[field];
     if (typeof value === 'string' && value) kept[field] = value;
   }
   return kept;
 }
+
+/** Whether this server can sign sessions: Telegram sign-in (app/api/auth/telegram) has no KOOMPI ID token to fall back on. */
+export const canSignSessions = () => sessionKey() !== null;
 
 /** A new session for this person, or null when the app has no key to sign it (then the KOOMPI ID token is used, as before). */
 export function createSession(user: AuthUser, now = Date.now()): string | null {

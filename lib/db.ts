@@ -35,16 +35,31 @@ const DB_AUTH_TOKEN =
 
 // The tables and their indexes, made with CREATE ... IF NOT EXISTS: add a table
 // for each kind of thing here, with an index for each WHERE / ORDER BY on it.
+// A person's things keep userId(user) in a user_id column (or one ending in
+// _user_id): it is users.user_key, and lib/users.ts moves those columns when
+// two sign-ins turn out to be one person.
 const SCHEMA = [
+  // One row per person (lib/users.ts). user_key: their KOOMPI ID's id, or tg_…
+  // when they first came from Telegram; it never changes. koompi_id and
+  // telegram_id: the sign-ins that are theirs (someone from Telegram may have
+  // no KOOMPI ID and no email yet).
   `CREATE TABLE IF NOT EXISTS users (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
-    koompi_id TEXT UNIQUE NOT NULL,
-    email TEXT NOT NULL,
+    user_key TEXT UNIQUE NOT NULL,
+    koompi_id TEXT UNIQUE,
+    telegram_id TEXT UNIQUE,
+    email TEXT,
     fullname TEXT,
     avatar TEXT,
     wallet_address TEXT,
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
     updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+  )`,
+  // The key of someone joined into another account: a session still holding it moves on (app/api/auth/session).
+  `CREATE TABLE IF NOT EXISTS user_aliases (
+    old_key TEXT PRIMARY KEY,
+    user_key TEXT NOT NULL,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP
   )`,
   `CREATE TABLE IF NOT EXISTS todos (
     id TEXT PRIMARY KEY,
@@ -86,17 +101,70 @@ const shared = globalThis as typeof globalThis & {
 };
 const statements = SCHEMA.join(';\n');
 
+const USERS_TABLE_SQL = `SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'users'`;
+const squeeze = (sql: string) => sql.replace(/\s+/g, ' ').replace(/\s*([(),])\s*/g, '$1').trim().toLowerCase();
+/** The users table apps made before Telegram sign-in, as SQLite keeps it. */
+const OLD_USERS_TABLE = squeeze(`CREATE TABLE users (id INTEGER PRIMARY KEY AUTOINCREMENT, koompi_id TEXT UNIQUE NOT NULL,
+  email TEXT NOT NULL, fullname TEXT, avatar TEXT, wallet_address TEXT,
+  created_at DATETIME DEFAULT CURRENT_TIMESTAMP, updated_at DATETIME DEFAULT CURRENT_TIMESTAMP)`);
+
+/**
+ * An older users table (koompi_id NOT NULL, no user_key) brought up to date,
+ * keeping every row: user_key = koompi_id, what their things already hold.
+ * The template's own old table is rebuilt; one an app changed gets the new
+ * columns only, so Telegram sign-in can't add people who have no KOOMPI ID
+ * there until it is rebuilt like this. Each way starts with ADD COLUMN
+ * user_key, which fails when another server already did it: then it is done.
+ */
+async function upgradeUsers(client: Client, tableSql: string): Promise<void> {
+  const addKey = `ALTER TABLE users ADD COLUMN user_key TEXT`;
+  const indexes = await client.execute(`SELECT sql FROM sqlite_master WHERE type = 'index' AND tbl_name = 'users' AND sql IS NOT NULL`);
+  const rebuild = [
+    addKey,
+    SCHEMA[0].replace('CREATE TABLE IF NOT EXISTS users', 'CREATE TABLE users_new'),
+    `INSERT INTO users_new (id, user_key, koompi_id, email, fullname, avatar, wallet_address, created_at, updated_at)
+       SELECT id, koompi_id, koompi_id, email, fullname, avatar, wallet_address, created_at, updated_at FROM users`,
+    `DROP TABLE users`,
+    `ALTER TABLE users_new RENAME TO users`,
+    ...indexes.rows.map((row) => String(row.sql)),
+  ];
+  const addColumns = [
+    addKey,
+    `ALTER TABLE users ADD COLUMN telegram_id TEXT`,
+    `UPDATE users SET user_key = koompi_id WHERE user_key IS NULL`,
+    `CREATE UNIQUE INDEX IF NOT EXISTS idx_users_user_key ON users(user_key)`,
+    `CREATE UNIQUE INDEX IF NOT EXISTS idx_users_telegram_id ON users(telegram_id)`,
+  ];
+  const ways = squeeze(tableSql) === OLD_USERS_TABLE ? [rebuild, addColumns] : [addColumns];
+  for (const way of ways) {
+    try {
+      await client.batch(way, 'write');
+      if (way === addColumns) {
+        console.warn('Database: the users table was changed by this app, so it got user_key and telegram_id only. Telegram sign-in adds someone with no KOOMPI ID only once koompi_id and email may be NULL (rebuild it as lib/db.ts upgradeUsers does).');
+      }
+      return;
+    } catch (err) {
+      const now = await client.execute(USERS_TABLE_SQL);
+      if (/\buser_key\b/i.test(String(now.rows[0]?.sql ?? ''))) return; // another server upgraded it
+      if (way === ways[ways.length - 1]) throw err;
+      console.warn('Database: rebuilding the users table failed, adding its new columns instead:', err);
+    }
+  }
+}
+
 /** Make the tables in one trip, once per process (again when SCHEMA changes: a hot reload). */
 function ensureSchema(client: Client): Promise<void> {
   if (shared.__koompiDbSchema?.statements !== statements) {
-    const ready: Promise<void> = client.batch(SCHEMA, 'write').then(
-      () => undefined,
-      (err) => {
+    const ready: Promise<void> = client.batch([...SCHEMA, USERS_TABLE_SQL], 'write')
+      .then(async (results) => {
+        const tableSql = String(results[results.length - 1]?.rows[0]?.sql ?? '');
+        if (!/\buser_key\b/i.test(tableSql)) await upgradeUsers(client, tableSql);
+      })
+      .catch((err) => {
         // Forget it so a later request can retry schema creation.
         if (shared.__koompiDbSchema?.ready === ready) shared.__koompiDbSchema = undefined;
         throw err;
-      }
-    );
+      });
     shared.__koompiDbSchema = { statements, ready };
   }
   return shared.__koompiDbSchema.ready;

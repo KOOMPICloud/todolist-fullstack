@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getDb } from '@/lib/db';
 import { KID_USERINFO_URL, exchangeSignInCode } from '@/lib/auth-server';
 import { createSession } from '@/lib/session';
+import { sessionUser, signInWithKoompiId, telegramIdOf } from '@/lib/users';
 
 export const runtime = 'nodejs';
 
@@ -49,7 +50,7 @@ export async function GET(request: NextRequest) {
     const response = await fetch(KID_USERINFO_URL, { headers: { Authorization: `Bearer ${accessToken}` } });
     if (!response.ok) throw new Error(`KOOMPI ID did not accept the token (HTTP ${response.status})`);
     const data = await response.json();
-    const user = data.user ?? data;
+    const claims = data.user ?? data;
 
     const db = await getDb();
     if (!db) {
@@ -57,25 +58,17 @@ export async function GET(request: NextRequest) {
       return backHome('database_error');
     }
 
-    await db.execute({
-      sql: `
-        INSERT INTO users (koompi_id, email, fullname, avatar, wallet_address)
-        VALUES (?, ?, ?, ?, ?)
-        ON CONFLICT(koompi_id) DO UPDATE SET
-          email = excluded.email,
-          fullname = excluded.fullname,
-          avatar = excluded.avatar,
-          wallet_address = excluded.wallet_address,
-          updated_at = CURRENT_TIMESTAMP
-      `,
-      args: [
-        user._id || user.sub || user.id,
-        user.email,
-        user.fullname || user.name || null,
-        user.profile || user.avatar || user.picture || null,
-        user.wallet_address || '',
-      ],
+    // Their row by KOOMPI ID, joined with the one their Telegram account made when KOOMPI ID says it is theirs (lib/users.ts).
+    const row = await signInWithKoompiId(db, {
+      koompiId: String(claims._id || claims.sub || claims.id || ''),
+      telegramId: telegramIdOf(claims.telegram_id),
+      email: claims.email || null,
+      fullname: claims.fullname || claims.name || null,
+      avatar: claims.profile || claims.avatar || claims.picture || null,
+      walletAddress: claims.wallet_address || '',
     });
+    // KOOMPI ID's claims, with the app's key for them as their id (what their things hold).
+    const user = { ...claims, ...sessionUser(row) };
 
     // The app's own session when it can sign one; KOOMPI ID's tokens stay on this server.
     const session = createSession(user);

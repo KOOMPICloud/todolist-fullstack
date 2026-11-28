@@ -74,6 +74,9 @@ KOOMPI_PROVIDER_CLIENT_SECRET=xxx   # server only: swaps the sign-in code for th
 NEXT_PUBLIC_KOOMPI_PROVIDER_REDIRECT_URI=https://yourapp.tunnel.koompi.cloud/api/auth/callback
 NEXT_PUBLIC_KOOMPI_API_BASE_URL=https://api-kconsole.koompi.cloud
 
+# Telegram sign-in: the id of the bot that opens the app (set by add_telegram; no token needed)
+TELEGRAM_BOT_ID=1234567890
+
 # Turso / libSQL
 DATABASE_URL=libsql://your-database.turso.io
 DATABASE_AUTH_TOKEN=xxx
@@ -147,10 +150,13 @@ todolist-fullstack/
 ## Database Schema
 
 ```sql
+-- One row per person (lib/users.ts): user_key is what their things hold in user_id.
 CREATE TABLE users (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
-  koompi_id TEXT UNIQUE NOT NULL,
-  email TEXT NOT NULL,
+  user_key TEXT UNIQUE NOT NULL,   -- their KOOMPI ID's id, or tg_… when they came from Telegram first
+  koompi_id TEXT UNIQUE,
+  telegram_id TEXT UNIQUE,
+  email TEXT,
   fullname TEXT,
   avatar TEXT,
   wallet_address TEXT,
@@ -177,6 +183,11 @@ CREATE TABLE todos (
 4. Back at the app with a one-time code, which its server swaps for the token with its client secret
 5. Token stored in `localStorage` and used for all API calls
 6. User profile is upserted into the database
+
+Inside Telegram (a bot opens the app as its Mini App: KOOMPI Cloud's add_telegram sets `TELEGRAM_BOT_ID`), the
+app's own server checks what Telegram signed (`POST /api/auth/telegram`) and signs the person in, with no
+KOOMPI ID page. `lib/users.ts` keeps one account per person: their Telegram row and their KOOMPI ID row become
+one when KOOMPI ID says that Telegram account is theirs.
 
 A button whose action needs an account (adding a to-do, paying) works signed out too: `requireSignIn`
 (`lib/require-sign-in.ts`) signs in first, and `useResumeAfterSignIn` finishes the action once the person is
