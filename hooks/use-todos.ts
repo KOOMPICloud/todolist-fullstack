@@ -80,7 +80,8 @@ export function useTodos(enabled: boolean) {
       toast.success('Image updated');
     } catch (error) {
       console.error(error);
-      toast.error('Failed to update image');
+      // An upload the app refuses says why (too big, not a picture).
+      toast.error(error instanceof Error && /picture|upload/i.test(error.message) ? error.message : 'Failed to update image');
     }
   }, []);
 

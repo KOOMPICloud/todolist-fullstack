@@ -55,6 +55,12 @@ await client.batch(
       user_key TEXT NOT NULL,
       created_at DATETIME DEFAULT CURRENT_TIMESTAMP
     )`,
+    `CREATE TABLE IF NOT EXISTS uploads (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    )`,
+    `CREATE INDEX IF NOT EXISTS idx_uploads_user_created ON uploads(user_id, created_at)`,
     `CREATE TABLE IF NOT EXISTS todos (
       id TEXT PRIMARY KEY,
       user_id TEXT NOT NULL,

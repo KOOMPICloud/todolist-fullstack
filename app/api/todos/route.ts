@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getDb } from '@/lib/db';
 import { getUserFromRequest, userId } from '@/lib/auth-server';
+import { isFileOf } from '@/lib/storage';
 
 export const runtime = 'nodejs';
 
@@ -38,6 +39,13 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Title is required' }, { status: 400 });
     }
 
+    // An image is a file key the browser sends: only one in this person's own
+    // folder is kept (deleting the todo later deletes that file).
+    const uid = userId(user);
+    if (imageUrl && !isFileOf(imageUrl, [uid])) {
+      return NextResponse.json({ error: 'That image is not one you uploaded' }, { status: 400 });
+    }
+
     const db = await getDb();
     if (!db) {
       return NextResponse.json({ error: 'Database not initialized' }, { status: 503 });
@@ -46,7 +54,7 @@ export async function POST(request: NextRequest) {
     // RETURNING * gives back the saved row in the same trip: no SELECT after it.
     const result = await db.execute({
       sql: 'INSERT INTO todos (id, user_id, title, image_url) VALUES (?, ?, ?, ?) RETURNING *',
-      args: [crypto.randomUUID(), userId(user), title, imageUrl || null],
+      args: [crypto.randomUUID(), uid, title, imageUrl || null],
     });
 
     return NextResponse.json({ todo: result.rows[0] }, { status: 201 });

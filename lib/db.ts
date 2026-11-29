@@ -67,6 +67,15 @@ const SCHEMA = [
     user_key TEXT NOT NULL,
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP
   )`,
+  // One row per upload a person started in the last day: how app/api/upload/token
+  // holds each person to UPLOADS_PER_DAY. Uploads need it whatever the app keeps,
+  // so it stays when the to-do table goes.
+  `CREATE TABLE IF NOT EXISTS uploads (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_uploads_user_created ON uploads(user_id, created_at)`,
   `CREATE TABLE IF NOT EXISTS todos (
     id TEXT PRIMARY KEY,
     user_id TEXT NOT NULL,

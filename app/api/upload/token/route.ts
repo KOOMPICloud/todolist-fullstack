@@ -1,5 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { getDb } from '@/lib/db';
 import { getUserFromRequest, userId } from '@/lib/auth-server';
+import { userFolder } from '@/lib/storage';
+import { UPLOAD_TYPES, UPLOADS_PER_DAY, uploadRefusal } from '@/lib/upload-rules';
 
 export const runtime = 'nodejs';
 
@@ -11,7 +14,9 @@ const STORAGE_URL = process.env.KCONSOLE_STORAGE_URL || 'https://api-kconsole.ko
 // POST /api/upload/token
 // Requests a presigned URL from KOOMPI Cloud Storage, for a signed-in person only:
 // the storage is this app's, and paid for. Each person's files go in a folder of
-// their own (users/<their id>/), so whose a file is stays known.
+// their own (users/<their id>/), so whose a file is stays known. The server, not
+// the browser, decides what may be uploaded (lib/upload-rules.ts): pictures only,
+// a size limit, and a number of uploads a day for each person.
 export async function POST(request: NextRequest) {
     const user = await getUserFromRequest(request);
     if (!user) {
@@ -23,14 +28,39 @@ export async function POST(request: NextRequest) {
     }
 
     try {
-        const body = await request.json();
-        const { filename, contentType, size } = body;
+        const { contentType, size } = await request.json();
 
-        if (!filename || !size) {
-            return NextResponse.json({ error: 'Filename and size are required' }, { status: 400 });
+        const refusal = uploadRefusal(contentType, size);
+        if (refusal) {
+            return NextResponse.json({ error: refusal }, { status: 400 });
         }
 
-        // Call KOOMPI Cloud Storage API
+        const db = await getDb();
+        if (!db) {
+            return NextResponse.json({ error: 'Database not initialized' }, { status: 503 });
+        }
+
+        // One trip: forget this person's uploads older than a day, then count this
+        // one, unless they already started UPLOADS_PER_DAY in the last 24 hours.
+        const uid = userId(user);
+        const [, counted] = await db.batch(
+            [
+                { sql: `DELETE FROM uploads WHERE user_id = ? AND created_at <= datetime('now', '-1 day')`, args: [uid] },
+                {
+                    sql: `INSERT INTO uploads (id, user_id)
+                          SELECT ?, ? WHERE (SELECT COUNT(*) FROM uploads WHERE user_id = ?) < ?
+                          RETURNING id`,
+                    args: [crypto.randomUUID(), uid, uid, UPLOADS_PER_DAY],
+                },
+            ],
+            'write'
+        );
+        if (counted.rows.length === 0) {
+            return NextResponse.json({ error: 'That is a lot of uploads for one day. Try again tomorrow.' }, { status: 429 });
+        }
+
+        // Call KOOMPI Cloud Storage API. The file name is the server's own: the
+        // browser's name could end in .html, and only the checked type is passed on.
         const response = await fetch(`${STORAGE_URL}/api/storage/upload-token`, {
             method: 'POST',
             headers: {
@@ -38,11 +68,11 @@ export async function POST(request: NextRequest) {
                 'Content-Type': 'application/json'
             },
             body: JSON.stringify({
-                filename,
+                filename: `upload.${UPLOAD_TYPES[contentType]}`,
                 contentType,
                 size,
                 visibility: 'public', // We want public images for todos
-                path: `users/${userId(user).replace(/[^A-Za-z0-9_-]/g, '_')}`,
+                path: userFolder(uid),
             })
         });
 

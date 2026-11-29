@@ -42,6 +42,13 @@ Image uploads use KOOMPI Cloud object storage via presigned URLs, for signed-in 
 - `KCONSOLE_STORAGE_URL`
 - `KCONSOLE_STORAGE_KEY`
 
+The storage key can delete any file in the app's storage and the files are public, so the server decides, never the browser:
+
+- What may be uploaded is in `lib/upload-rules.ts` (pictures only, 10 MB, 50 uploads a person a day) and `app/api/upload/token` enforces it. Never allow `text/html`, `image/svg+xml` or scripts.
+- A file key sent by the browser is kept or deleted only when `isFileOf()` in `lib/storage.ts` says it is in the signed-in person's own folder.
+
+`npm test` checks both.
+
 ## Stack
 
 - **Framework**: Next.js 16 with App Router

@@ -1,5 +1,6 @@
 import { getToken } from '@/lib/auth';
 import type { Todo } from '@/lib/types';
+import { uploadRefusal } from '@/lib/upload-rules';
 
 /**
  * Client-side API helpers.
@@ -70,21 +71,30 @@ export async function deleteTodo(id: string): Promise<void> {
  * person (the routes refuse anyone else). Returns the object key.
  */
 export async function uploadImage(file: File): Promise<string> {
+  // The server checks the same rules (lib/upload-rules.ts); this says no sooner.
+  const refusal = uploadRefusal(file.type, file.size);
+  if (refusal) throw new Error(refusal);
+
   const tokenRes = await fetch('/api/upload/token', {
     method: 'POST',
     headers: authHeaders(true),
     body: JSON.stringify({
-      filename: file.name,
       contentType: file.type,
       size: file.size,
     }),
   });
-  const { uploadUrl, key, objectId } = await parse<{
+  if (!tokenRes.ok) {
+    // The server's own words when it has some: too big, not a picture, too many today.
+    const refused = await tokenRes.json().catch(() => null);
+    throw new Error((tokenRes.status === 400 || tokenRes.status === 429) && refused?.error ? refused.error : 'Failed to get upload token');
+  }
+  const { uploadUrl, key, objectId } = (await tokenRes.json()) as {
     uploadUrl: string;
     key: string;
     objectId: string;
-  }>(tokenRes, 'Failed to get upload token');
+  };
 
+  // The same Content-Type the upload was asked for: storage refuses any other.
   const uploadRes = await fetch(uploadUrl, {
     method: 'PUT',
     headers: { 'Content-Type': file.type },
