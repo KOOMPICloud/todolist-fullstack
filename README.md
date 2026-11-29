@@ -1,11 +1,11 @@
 # Todo List - Full-Stack Next.js 16 Template
 
-A full-stack todo list application built with Next.js 16 App Router, KOOMPI ID sign-in through KOOMPI Cloud, a Turso (libSQL) database, and a small mobile-first UI kit (`components/ui`, shadcn-based) with light and dark themes. How its screens are built: [DESIGN.md](DESIGN.md).
+A full-stack todo list application built with Next.js 16 App Router, KOOMPI ID sign-in through KOOMPI Cloud, KOOMPI Cloud's managed SQLite (libSQL) database, and a small mobile-first UI kit (`components/ui`, shadcn-based) with light and dark themes. How its screens are built: [DESIGN.md](DESIGN.md).
 
 ## Features
 
 - ✅ **User Authentication** - KOOMPI ID OAuth integration
-- ✅ **Cloud Database** - Turso (libSQL) — serverless, edge-replicated SQLite
+- ✅ **Cloud Database** - KOOMPI Cloud's managed SQLite (libSQL), backed up for you
 - ✅ **Mobile-first UI** - a tab bar on phones and a side bar on wide screens, lists, sheets, fields, day and time chips, light and dark ([DESIGN.md](DESIGN.md))
 - ✅ **Image Uploads** - KOOMPI Cloud object storage (presigned uploads)
 - ✅ **Full-Stack** - Next.js 16 App Router (API routes + pages)
@@ -15,7 +15,7 @@ A full-stack todo list application built with Next.js 16 App Router, KOOMPI ID s
 
 - **Framework**: Next.js 16 (App Router, Turbopack)
 - **React**: 19
-- **Database**: Turso / libSQL (`@libsql/client`)
+- **Database**: managed SQLite / libSQL (`@libsql/client`)
 - **UI**: shadcn/ui + Tailwind CSS v4 + lucide-react
 - **Runtime**: Node.js 24 (LTS)
 - **Authentication**: KOOMPI ID sign-in through KOOMPI Cloud
@@ -34,8 +34,8 @@ A full-stack todo list application built with Next.js 16 App Router, KOOMPI ID s
    ```bash
    cp .env.local.example .env.local
    ```
-   By default it uses a local SQLite file (`file:./data/dev.db`). To use Turso,
-   set `DATABASE_URL` (e.g. `libsql://your-db.turso.io`) and `DATABASE_AUTH_TOKEN`.
+   By default it uses a local SQLite file (`file:./data/dev.db`). To use the app's
+   KOOMPI Cloud database, set `DATABASE_URL` and `DATABASE_AUTH_TOKEN` to the ones it was given.
 
 3. (Optional) Initialize/migrate the schema explicitly:
    ```bash
@@ -59,7 +59,7 @@ This template is designed to be deployed on KOOMPI Cloud with one click. When de
 KOOMPI Cloud automatically:
 
 1. Forks this template to your private GitHub repo
-2. Provisions a Turso database and injects `DATABASE_URL` / `DATABASE_AUTH_TOKEN`
+2. Provisions a managed SQLite database and injects `DATABASE_URL` / `DATABASE_AUTH_TOKEN`
 3. Generates OAuth credentials (`client_id` / `client_secret`) and injects them
 4. Provisions object storage and injects `KCONSOLE_STORAGE_*`
 5. Builds and deploys the container
@@ -77,8 +77,8 @@ NEXT_PUBLIC_KOOMPI_API_BASE_URL=https://api-kconsole.koompi.cloud
 # Telegram sign-in: the id of the bot that opens the app (set by add_telegram; no token needed)
 TELEGRAM_BOT_ID=1234567890
 
-# Turso / libSQL
-DATABASE_URL=libsql://your-database.turso.io
+# Managed SQLite (libSQL): its URL as given, https://… or libsql://…
+DATABASE_URL=https://your-database.kitedb.koompi.cloud
 DATABASE_AUTH_TOKEN=xxx
 
 # Object storage
@@ -118,7 +118,7 @@ todolist-fullstack/
 │   ├── use-auth.ts         # Client auth state
 │   └── use-todos.ts        # Todos state + mutations
 ├── lib/
-│   ├── db.ts               # Turso / libSQL client + schema (and how to keep it fast)
+│   ├── db.ts               # Database (libSQL) client + schema (and how to keep it fast)
 │   ├── auth.ts             # OAuth client utilities (browser)
 │   ├── auth-server.ts      # Bearer-token verification (API routes)
 │   ├── api.ts              # Client-side API + upload helpers
@@ -227,8 +227,8 @@ const result = await db!.execute({
 const todos = result.rows;
 ```
 
-The database is a network trip away (about 80 ms a read and 140 ms a write), so a request is
-as fast as the number of trips it makes:
+The database is a network trip away (up to about 80 ms a read and 140 ms a write when it is far
+from the app), so a request is as fast as the number of trips it makes:
 
 - Use `getDb()`'s shared client; never `createClient()` again (a new one takes about 0.7 s to connect).
 - Reads that don't depend on each other: one `db.batch([...], 'read')`, one trip.
@@ -238,7 +238,7 @@ as fast as the number of trips it makes:
 - No queries in a loop: `IN (...)`, a JOIN, or one batch.
 
 The client also keeps its connections open for a minute after each query (`keepWarm` in lib/db.ts):
-Turso closes an idle one after 5 s, and a new one made the first query after a pause 0.3 s instead
+Node's fetch closes an idle one after 4 s, and a new one made the first query after a pause 0.3 s instead
 of 0.075 s. An app idle for longer makes no requests.
 
 ```typescript
@@ -262,7 +262,7 @@ The Dockerfile uses Next.js standalone output:
 - Health check endpoint on `/api/health`
 - Exposes port 3000
 
-No persistent volume is required — data lives in Turso.
+No persistent volume is required — data lives in the managed database.
 
 ## License
 

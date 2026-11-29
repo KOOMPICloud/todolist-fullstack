@@ -2,17 +2,17 @@ import { createClient, type Client } from '@libsql/client';
 import { fetch as undiciFetch } from 'undici';
 
 /**
- * Turso / libSQL database client.
+ * The database client: KOOMPI Cloud's managed SQLite (libSQL).
  *
  * Configure with env vars (injected automatically on KOOMPI Cloud):
- *   DATABASE_URL          e.g. libsql://your-db.turso.io   (or file:./data/dev.db for local)
- *   DATABASE_AUTH_TOKEN   Turso auth token (not needed for local file: URLs)
+ *   DATABASE_URL          its URL as given, https://… or libsql://…   (or file:./data/dev.db for local)
+ *   DATABASE_AUTH_TOKEN   its token (not needed for local file: URLs)
  *
  * TURSO_DATABASE_URL / TURSO_AUTH_TOKEN are also accepted as aliases.
  *
- * Keep it fast. The database is a network trip away (about 80 ms a read and
- * 140 ms a write from Singapore), so a request is as fast as the number of
- * trips it makes, not the SQL in them:
+ * Keep it fast. The database is a network trip away (up to about 80 ms a read
+ * and 140 ms a write when it is far from the app), so a request is as fast as
+ * the number of trips it makes, not the SQL in them:
  *   - Use getDb(): one shared client. Never call createClient() again (a new
  *     client takes about 0.7 s to connect).
  *   - Reads that don't depend on each other: one db.batch([...], 'read'), one
@@ -170,10 +170,10 @@ function ensureSchema(client: Client): Promise<void> {
   return shared.__koompiDbSchema.ready;
 }
 
-// Keep the connections open between requests. Turso closes one that has had
-// no request for 5 s (Node's fetch closes its own side after 4 s), and a new
-// one takes three more trips: after a pause of 5 s or more, a query took 0.3 s
-// instead of 0.075 s from Singapore. So for a minute after the app last used
+// Keep the connections open between requests. Node's fetch closes one that has
+// had no request for 4 s (some database servers after 5 s), and a new one takes
+// three more trips: after a pause of 5 s or more, a query took 0.3 s instead of
+// 0.075 s from Singapore. So for a minute after the app last used
 // the database, two requests to the database's /health every 3 s (no SQL:
 // nothing to pay for) keep two connections open: one for the next request,
 // one for a request alongside it or a second trip right after it. After a
@@ -182,7 +182,7 @@ const WARM_FOR_MS = 60_000;
 const WARM_EVERY_MS = 3_000;
 const WARM_URL = healthUrl(DB_URL);
 
-/** A Turso database's /health (libsql:// or https://), or null: a file or a local server needs no keeping open. */
+/** The managed database's /health (libsql:// or https://), or null: a file or a local server needs no keeping open. */
 function healthUrl(url: string): string | null {
   try {
     const { protocol, host, searchParams } = new URL(url);

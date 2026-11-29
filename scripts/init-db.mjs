@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Initialize / migrate the Turso (libSQL) schema.
+ * Initialize / migrate the database (libSQL) schema.
  *
  * Usage:
  *   npm run db:init

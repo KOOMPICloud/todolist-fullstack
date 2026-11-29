@@ -22,16 +22,16 @@ The following credentials are automatically injected as environment variables at
 
 ## Database
 
-This app uses **Turso (libSQL)** — a serverless, edge-replicated SQLite.
+This app uses KOOMPI Cloud's **managed SQLite (libSQL)**, backed up for you.
 
 Injected automatically by KOOMPI Cloud:
 
-- `DATABASE_URL` — e.g. `libsql://your-db.turso.io`
-- `DATABASE_AUTH_TOKEN` — Turso auth token
+- `DATABASE_URL` — its URL, `https://…` or `libsql://…` (use it as given)
+- `DATABASE_AUTH_TOKEN` — its token
 
 The schema is created automatically as the app starts (`instrumentation.ts`, or else on its first request) and via `npm run db:init`.
 Each query is a network trip, so `lib/db.ts` says how to keep requests to few of them (one shared client, batches, `RETURNING`, indexes).
-No persistent volume is required — data lives in Turso.
+No persistent volume is required — data lives in the managed database.
 
 ## Object Storage
 
@@ -43,7 +43,7 @@ Image uploads use KOOMPI Cloud object storage via presigned URLs, for signed-in 
 ## Stack
 
 - **Framework**: Next.js 16 with App Router
-- **Database**: Turso / libSQL (`@libsql/client`)
+- **Database**: managed SQLite / libSQL (`@libsql/client`)
 - **UI**: shadcn/ui + Tailwind CSS v4
 - **Runtime**: Node.js 24 (LTS)
 - **Deployment**: Docker (standalone output)
