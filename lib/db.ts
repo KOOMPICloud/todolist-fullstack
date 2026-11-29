@@ -8,7 +8,9 @@ import { fetch as undiciFetch } from 'undici';
  *   DATABASE_URL          its URL as given, https://… or libsql://…   (or file:./data/dev.db for local)
  *   DATABASE_AUTH_TOKEN   its token (not needed for local file: URLs)
  *
- * TURSO_DATABASE_URL / TURSO_AUTH_TOKEN are also accepted as aliases.
+ * A database connected later (connect_database) comes as KOOMPI_DATABASE_URL /
+ * KOOMPI_DATABASE_TOKEN and is used first. TURSO_DATABASE_URL / TURSO_AUTH_TOKEN
+ * (its names before 29 November 2026) are also accepted.
  *
  * Keep it fast. The database is a network trip away (up to about 80 ms a read
  * and 140 ms a write when it is far from the app), so a request is as fast as
@@ -26,12 +28,16 @@ import { fetch as undiciFetch } from 'undici';
  *   - Never a query in a loop: one query with IN (...) or a JOIN, or one batch.
  */
 const DB_URL =
+  process.env.KOOMPI_DATABASE_URL ||
   process.env.DATABASE_URL ||
   process.env.TURSO_DATABASE_URL ||
   'file:./data/dev.db';
 
+// The token that goes with that URL.
 const DB_AUTH_TOKEN =
-  process.env.DATABASE_AUTH_TOKEN || process.env.TURSO_AUTH_TOKEN;
+  DB_URL === process.env.KOOMPI_DATABASE_URL ? process.env.KOOMPI_DATABASE_TOKEN
+  : DB_URL === process.env.DATABASE_URL ? process.env.DATABASE_AUTH_TOKEN
+  : process.env.TURSO_AUTH_TOKEN;
 
 // The tables and their indexes, made with CREATE ... IF NOT EXISTS: add a table
 // for each kind of thing here, with an index for each WHERE / ORDER BY on it.

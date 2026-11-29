@@ -29,6 +29,8 @@ Injected automatically by KOOMPI Cloud:
 - `DATABASE_URL` — its URL, `https://…` or `libsql://…` (use it as given)
 - `DATABASE_AUTH_TOKEN` — its token
 
+A database connected later (connect_database) comes as `KOOMPI_DATABASE_URL` and `KOOMPI_DATABASE_TOKEN`, and `lib/db.ts` uses it first.
+
 The schema is created automatically as the app starts (`instrumentation.ts`, or else on its first request) and via `npm run db:init`.
 Each query is a network trip, so `lib/db.ts` says how to keep requests to few of them (one shared client, batches, `RETURNING`, indexes).
 No persistent volume is required — data lives in the managed database.

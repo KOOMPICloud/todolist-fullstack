@@ -23,10 +23,13 @@ for (const file of ['.env.local', '.env']) {
   }
 }
 
+// The same choice as lib/db.ts: a connected database (KOOMPI_DATABASE_*) first, the token that goes with the URL.
 const url =
-  process.env.DATABASE_URL || process.env.TURSO_DATABASE_URL || 'file:./data/dev.db';
+  process.env.KOOMPI_DATABASE_URL || process.env.DATABASE_URL || process.env.TURSO_DATABASE_URL || 'file:./data/dev.db';
 const authToken =
-  process.env.DATABASE_AUTH_TOKEN || process.env.TURSO_AUTH_TOKEN;
+  url === process.env.KOOMPI_DATABASE_URL ? process.env.KOOMPI_DATABASE_TOKEN
+  : url === process.env.DATABASE_URL ? process.env.DATABASE_AUTH_TOKEN
+  : process.env.TURSO_AUTH_TOKEN;
 
 const client = createClient({ url, authToken });
 
