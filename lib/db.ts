@@ -205,7 +205,7 @@ function keepWarm(url: string) {
     // undici's fetch, not Next.js's: never cached or merged into one. It uses
     // the same connections as the client's fetch.
     for (let i = 0; i < 2; i++) {
-      undiciFetch(url).then((r) => r.arrayBuffer()).catch(() => undefined);
+      undiciFetch(url, { signal: AbortSignal.timeout(WARM_EVERY_MS) }).then((r) => r.arrayBuffer()).catch(() => undefined);
     }
     keepWarm(url);
   }, WARM_EVERY_MS);
@@ -213,13 +213,17 @@ function keepWarm(url: string) {
   warm.timer.unref();
 }
 
-/** The client's own fetch, which also counts each database request as a use and starts keepWarm if it isn't running. */
+// The client has no time limit of its own: without one, a database that never
+// answers holds the visitor's request forever. A failover takes about 9 s.
+const DB_TIMEOUT_MS = 20_000;
+
+/** The client's own fetch, which also counts each database request as a use, starts keepWarm if it isn't running, and gives up after DB_TIMEOUT_MS. */
 function countingUses(baseFetch: typeof fetch) {
   return (request: Request): Promise<Response> => {
     const warm = (shared.__koompiDbWarm ??= { lastUse: 0 });
     warm.lastUse = Date.now();
     if (WARM_URL && !warm.timer) keepWarm(WARM_URL);
-    return baseFetch(request);
+    return baseFetch(request, { signal: AbortSignal.any([request.signal, AbortSignal.timeout(DB_TIMEOUT_MS)]) });
   };
 }
 
