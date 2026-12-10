@@ -2,9 +2,18 @@
 
 How this app's screens are built: read it before building or changing one. Build from the components in `components/ui/` (the to-do screens use them), never hand-made lookalikes.
 
+## Which frame
+
+| The app | Its frame, in `app/layout.tsx` |
+| --- | --- |
+| Used on phones: a tracker, a wallet, customer bookings, social, learning | `AppShell` (`layout="tabs"`, the default) |
+| A desk tool with several sections: stock, a CRM, a school office, staff tools | `<AppShell layout="sidebar">` |
+| A business's site that sells or takes bookings: a shop, café, clinic, hotel, salon | `SiteShell` in place of AppShell (Shop parts); the owner's pages under `app/admin/`, their routes behind `requireAdmin` (Owner and admins) |
+| One flow: an RSVP, a form, a calculator | No shell, no menu: a centred `<main className="mx-auto max-w-lg px-4 py-10">`. Never AppShell with `nav={[]}`: KOOMPI Cloud's check flags it |
+
 ## The frame
 
-- `app/layout.tsx` wraps every page in `<AppShell brand nav actions>`: `brand` is the app's name; `nav` its 2 to 5 main places, `{ href, label, icon: <CalendarDays /> }`, each a route (`app/bookings/page.tsx`). A tab bar on phones, a side bar from 1024px.
+- `<AppShell brand nav actions layout>`: `brand` is the app's name; `nav` its 2 to 5 main places, `{ href, label, icon: <CalendarDays /> }`, each a route (`app/bookings/page.tsx`). A tab bar on phones; from 1024px the places are pills in the top bar (`tabs`) or a side bar (`sidebar`).
 - A page returns `<Screen title description action width>`; its title is the page's only h1. The bar has the app's name, the screen its title: never the same words twice in view.
 - `width`: `list` (default, 672px), `form` (512px: a form never stretches across a wide screen), `wide` (tables).
 - `<Section title action>` groups a screen's parts, 24px apart. Titles in sentence case ("Coming up"), never capitals with letter-spacing.
@@ -21,6 +30,7 @@ How this app's screens are built: read it before building or changing one. Build
 | A day, a time | `DayChips value onChange isDisabled`; `ChoiceChips layout="grid"` of `timeSlots('09:00', '18:00', 30)` |
 | Views of a screen | `Segmented` (Upcoming / Past) |
 | Status, person, nothing yet, loading | `Badge variant`, `Avatar name src`, `EmptyState icon title description action`, `ListSkeleton` |
+| An owner's numbers (orders today, revenue, low stock) | `StatGrid` of `Stat label value hint trend={{ label: '+12%', direction: 'up' }} href` |
 | Actions | `Button variant="default" \| "tinted" \| "secondary" \| "outline" \| "ghost" \| "destructive" \| "link" size="sm" \| "lg" \| "icon"` |
 | After a change | `toast.success('Booking sent')` (from `sonner`) |
 | Dates, times, money | `formatDay`, `formatTime`, `formatMoney` from `@/lib/format` (Phnom Penh time, `$` and `៛`) |
@@ -55,7 +65,6 @@ How this app's screens are built: read it before building or changing one. Build
 - Space groups: a title close to its detail, sections apart. Fewer boxes: no card in a card.
 - One filled button per view; a row is itself the target (no button on every row).
 - lucide-react icons, one size per place. A row's icon only when it differs from row to row; never emoji or text symbols as icons, no sparkles for AI.
-- Samples marked once and small: a neutral `Badge` in `trailing`, or a line above the list.
 
 ## Phones first
 
@@ -67,6 +76,39 @@ How this app's screens are built: read it before building or changing one. Build
 ## States
 
 Every list: loading (`ListSkeleton`), empty (`EmptyState` with the button that fills it), errors that say what to do, a toast after each change. A busy button says so ("Booking…"). Deleting asks once more (`components/todo/todo-item.tsx`).
+
+## Shop parts
+
+A site (`components/site/site-shell.tsx`, `components/shop/`): `<CartProvider><SiteShell brand logo links={[3 to 5]} actions={<><CartButton /><ThemeToggle /></>} footer={<SiteFooter brand tagline contact={{ phone, telegram, address, mapUrl }} hours={[{ days: 'Mon to Sat', time: '7:00 to 18:00' }]} note="Photos: …" />}>` in `app/layout.tsx`. A page is `SiteSection`s (`title`, the first with `heading="h1"`, `band` for a colored stripe). Products show to anyone (their GET route needs no session); signing in comes with the order.
+
+```tsx
+<ProductGrid>{products.map((p) => <ProductCard key={p.id} product={p} href={`/menu/${p.id}`} badge={p.is_sample ? 'Sample' : undefined} soldOut={p.stock === 0} />)}</ProductGrid>
+
+// app/checkout/page.tsx: useCart() is { lines, add, setQty, remove, clear, count, subtotal, ready }
+const place = async (order: CheckoutDetails) => {
+  if (!requireSignIn('order', order)) return;
+  setBusy(true);
+  const res = await fetch('/api/orders', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${getToken()}` }, body: JSON.stringify(order) }).catch(() => null);
+  setBusy(false);
+  if (!res?.ok) return toast.error('Could not send the order. Try again.');
+  clear();
+  router.push(`/orders/${(await res.json()).order.id}`);
+};
+useResumeAfterSignIn<CheckoutDetails>('order', place);
+return <SiteSection heading="h1" title="Checkout"><CheckoutForm onSubmit={place} busy={busy} deliveryFee={fee} /></SiteSection>;
+```
+
+`/api/orders` prices each line from the products table, never the browser's, and saves the order and its lines in one batch. The order's page: `<OrderStatus status={order.status} method={order.method} times={{ placed: order.created_at }} />` (placed, confirmed, ready, done, or cancelled).
+
+## Owner and admins
+
+The owner's pages of a site: `app/admin/layout.tsx` is `<div className="mx-auto flex w-full max-w-5xl flex-col gap-6 px-4 py-6 sm:px-6 lg:py-10"><AdminOnly><AdminTabs nav={[{ href: '/admin', label: 'Overview', icon: <BarChart3 /> }, { href: '/admin/orders', label: 'Orders', icon: <Receipt /> }, …]} />{children}</AdminOnly></div>`, and each page a `<Screen title width="wide">` (the overview: a `StatGrid`). AdminOnly shows a sign-in to someone signed out and "This page is for the owner" to anyone else.
+
+`lib/admin.ts`, on the server only: every route that changes the business (products, an order's status, settings) starts with `const admin = await requireAdmin(request); if (admin instanceof NextResponse) return admin;` (401 signed out, 403 not an admin). The admins: the person whose KOOMPI ID is `KOOMPI_OWNER_ID`; with none set, the first person who signs in and opens an owner page (`GET /api/me` claims it once); anyone an admin adds (`/api/admins`: GET, POST `{ userId }`, DELETE `?userId=`, never the owner or the last admin); and in a KOOMPI Cloud preview, its tester. In the browser `useAdmin()` (`{ isAdmin, ready }`) and `<AdminOnly>` only choose what to show: never check who is an admin in the browser alone.
+
+## Samples
+
+A new app shows real-looking samples, so no screen starts empty: rows in the database with `is_sample INTEGER DEFAULT 0` set to 1, a small neutral `<Badge>Sample</Badge>` on each (a row's `trailing`, a ProductCard's `badge`). The things' GET route adds them before reading, once ever, so ones the owner deletes stay deleted: `await seedOnce('products', [{ sql: 'INSERT INTO products (id, name, price, is_sample) VALUES (?, ?, ?, 1)', args: [...] }, …])` (`lib/seed.ts`; for a person's own things, the key names them: `'habits:' + uid`). The app's settings (hours, a delivery fee): `getSetting`, `getSettings`, `setSetting` (behind requireAdmin).
 
 ## Signing in
 
@@ -110,6 +152,7 @@ The app installs to a phone's home screen and opens as a Telegram Mini App (a bo
 - Black text on a saturated button; a gradient or glow anywhere but the feature fill (`d-spot`, the welcome page).
 - A grey side bar, white cards with a thin border and one colored button: the plain look of a component kit.
 - Raw `<input type="date">` or `type="time"` when the choices are known.
+- A hand-made header, footer, cart or checkout on a site: SiteShell, SiteFooter and the shop parts. A check of who is the owner in the browser only (Owner and admins).
 - Capitals with letter-spacing as labels; three identical cards in a row; lorem ipsum.
 - Building your own origin from `request.url` for payment or sign-in return addresses: use `appOrigin()` (`lib/payments.ts`).
 - "Sign in to …" text, or a disabled button, where the action could sign in itself (Signing in).

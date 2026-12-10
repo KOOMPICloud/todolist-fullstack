@@ -1,5 +1,5 @@
 import { getToken } from '@/lib/auth';
-import type { Todo } from '@/lib/types';
+import type { AuthUser, Todo } from '@/lib/types';
 import { uploadRefusal } from '@/lib/upload-rules';
 
 /**
@@ -156,4 +156,43 @@ export async function checkout(productId: string): Promise<{ orderId: string; ch
     body: JSON.stringify({ productId }),
   });
   return parse(res, 'Failed to start the payment');
+}
+
+/** Who is signed in and whether they are an admin (lib/admin.ts); null when signed out or the session ended. */
+export async function getMe(): Promise<{ user: AuthUser; isAdmin: boolean } | null> {
+  if (!getToken()) return null;
+  const res = await fetch('/api/me', { headers: authHeaders(), cache: 'no-store' });
+  if (res.status === 401) return null;
+  return parse(res, 'Could not check who is signed in');
+}
+
+export interface Admin {
+  userId: string;
+  name: string | null;
+  email: string | null;
+  avatar: string | null;
+  /** The person named by KOOMPI_OWNER_ID: always an admin, can't be removed. */
+  owner: boolean;
+  you: boolean;
+  addedBy: string | null;
+  createdAt: string | null;
+}
+
+/** The app's admins (admins only). */
+export async function listAdmins(): Promise<Admin[]> {
+  const res = await fetch('/api/admins', { headers: authHeaders(), cache: 'no-store' });
+  const data = await parse<{ admins: Admin[] }>(res, 'Could not load the admins');
+  return data.admins ?? [];
+}
+
+/** Make someone an admin by their id in this app (a users.user_key) or their KOOMPI ID: they must have signed in here once. */
+export async function addAdmin(userId: string): Promise<void> {
+  const res = await fetch('/api/admins', { method: 'POST', headers: authHeaders(true), body: JSON.stringify({ userId }) });
+  if (!res.ok) throw new Error((await res.json().catch(() => null))?.error ?? 'Could not add the admin');
+}
+
+/** Stop someone being an admin (never the owner, never the last one). */
+export async function removeAdmin(userId: string): Promise<void> {
+  const res = await fetch(`/api/admins?userId=${encodeURIComponent(userId)}`, { method: 'DELETE', headers: authHeaders() });
+  if (!res.ok) throw new Error((await res.json().catch(() => null))?.error ?? 'Could not remove the admin');
 }

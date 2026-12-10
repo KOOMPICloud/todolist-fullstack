@@ -55,6 +55,11 @@
   --on-spot: var(--d-on-spot, oklch(0.99 0 0));
   --soft: var(--d-soft, oklch(0.91 0.06 var(--hue)));
   --on-soft: var(--d-on-soft, oklch(0.3 0.12 var(--hue)));
+  /* Text on the bars (bg-nav: a dark or colored bar in some looks) and the current place on them. */
+  --nav-foreground: var(--d-nav-text, var(--foreground));
+  --nav-muted: var(--d-nav-muted, var(--muted-foreground));
+  --nav-active: var(--d-nav-on, var(--primary));
+  --nav-active-foreground: var(--d-on-nav-on, var(--primary-foreground));
 
   /* Room for the notch and the home bar; in Telegram's full screen, for its buttons too (components/telegram.tsx). Fixed bars and sheets use these, never env() alone. */
   --safe-top: env(safe-area-inset-top, 0px);
@@ -129,6 +134,10 @@
   --color-input: var(--input);
   --color-ring: var(--ring);
   --color-nav: var(--nav);
+  --color-nav-foreground: var(--nav-foreground);
+  --color-nav-muted: var(--nav-muted);
+  --color-nav-active: var(--nav-active);
+  --color-nav-active-foreground: var(--nav-active-foreground);
 
   --shadow-float: var(--float-shadow);
   --ease-standard: cubic-bezier(0.2, 0, 0, 1);

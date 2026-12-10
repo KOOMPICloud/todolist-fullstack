@@ -6,7 +6,8 @@ A full-stack todo list application built with Next.js 16 App Router, KOOMPI ID s
 
 - ✅ **User Authentication** - KOOMPI ID OAuth integration
 - ✅ **Cloud Database** - KOOMPI Cloud's managed SQLite (libSQL), backed up for you
-- ✅ **Mobile-first UI** - a tab bar on phones and a side bar on wide screens, lists, sheets, fields, day and time chips, light and dark ([DESIGN.md](DESIGN.md))
+- ✅ **Mobile-first UI** - a tab bar on phones and tabs or a side bar on wide screens, lists, sheets, fields, day and time chips, light and dark ([DESIGN.md](DESIGN.md))
+- ✅ **Business sites** - a site frame and footer, cart, product cards, checkout, order status, owner pages with admins (`lib/admin.ts`) and samples added once (`lib/seed.ts`)
 - ✅ **Image Uploads** - KOOMPI Cloud object storage (presigned uploads)
 - ✅ **Full-Stack** - Next.js 16 App Router (API routes + pages)
 - ✅ **Single Container** - Docker standalone deployment on one port

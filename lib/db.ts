@@ -76,6 +76,20 @@ const SCHEMA = [
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP
   )`,
   `CREATE INDEX IF NOT EXISTS idx_uploads_user_created ON uploads(user_id, created_at)`,
+  // Who may run the app's owner pages (lib/admin.ts), besides KOOMPI_OWNER_ID. user_id is
+  // users.user_key, so it follows a person whose two sign-ins become one (lib/users.ts).
+  `CREATE TABLE IF NOT EXISTS admins (
+    user_id TEXT PRIMARY KEY,
+    added_by TEXT,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+  )`,
+  // The app's own settings (lib/seed.ts getSetting / setSetting: opening hours, a delivery fee),
+  // and which samples were added once (seeded:<key>).
+  `CREATE TABLE IF NOT EXISTS app_settings (
+    key TEXT PRIMARY KEY,
+    value TEXT,
+    updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+  )`,
   `CREATE TABLE IF NOT EXISTS todos (
     id TEXT PRIMARY KEY,
     user_id TEXT NOT NULL,

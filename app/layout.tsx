@@ -22,7 +22,7 @@ export const viewport: Viewport = {
   themeColor: brand.bg,
 };
 
-// The app's main places, 2 to 5: a tab bar on phones, a side bar on wide screens (DESIGN.md).
+// The app's main places, 2 to 5: a tab bar on phones, pills in the top bar on wide screens (DESIGN.md, Which frame).
 const nav: NavItem[] = [
   { href: '/', label: 'To-dos', icon: <ListTodo /> },
   { href: '/account', label: 'Account', icon: <UserRound /> },
@@ -40,7 +40,7 @@ export default function RootLayout({
         <script dangerouslySetInnerHTML={{ __html: telegramScript }} />
       </head>
       <body className="min-h-dvh antialiased">
-        <AppShell brand="Daily" nav={nav} actions={<ThemeToggle />}>
+        <AppShell brand="Daily" nav={nav} actions={<ThemeToggle />} layout="tabs">
           {children}
         </AppShell>
         <Toaster />
