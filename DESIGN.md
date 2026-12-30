@@ -7,13 +7,13 @@ How this app's screens are built: read it before building or changing one. Build
 | The app | Its frame, in `app/layout.tsx` |
 | --- | --- |
 | Used on phones: a tracker, a wallet, customer bookings, social, learning | `AppShell` (`layout="tabs"`, the default) |
-| A desk tool with several sections: stock, a CRM, a school office, staff tools | `<AppShell layout="sidebar">` |
+| A tool used at a desk with more than five places (a school office, a CRM); with five or fewer, tabs | `<AppShell layout="sidebar">` |
 | A business's site that sells or takes bookings: a shop, café, clinic, hotel, salon | `SiteShell` in place of AppShell (Shop parts); the owner's pages under `app/admin/`, their routes behind `requireAdmin` (Owner and admins) |
 | One flow: an RSVP, a form, a calculator | No shell, no menu: a centred `<main className="mx-auto max-w-lg px-4 py-10">`. Never AppShell with `nav={[]}`: KOOMPI Cloud's check flags it |
 
 ## The frame
 
-- `<AppShell brand nav actions layout>`: `brand` is the app's name; `nav` its 2 to 5 main places, `{ href, label, icon: <CalendarDays /> }`, each a route (`app/bookings/page.tsx`). A tab bar on phones; from 1024px the places are pills in the top bar (`tabs`) or a side bar (`sidebar`).
+- `<AppShell brand nav actions layout>`: `brand` is the app's name; `nav` its main places (2 to 5 as tabs), `{ href, label, icon: <CalendarDays /> }`, each a route (`app/bookings/page.tsx`). A tab bar on phones; from 1024px the places are pills in the top bar (`tabs`) or a side bar (`sidebar`).
 - A page returns `<Screen title description action width>`; its title is the page's only h1. The bar has the app's name, the screen its title: never the same words twice in view.
 - `width`: `list` (default, 672px), `form` (512px: a form never stretches across a wide screen), `wide` (tables).
 - `<Section title action>` groups a screen's parts, 24px apart. Titles in sentence case ("Coming up"), never capitals with letter-spacing.
@@ -30,7 +30,7 @@ How this app's screens are built: read it before building or changing one. Build
 | A day, a time | `DayChips value onChange isDisabled`; `ChoiceChips layout="grid"` of `timeSlots('09:00', '18:00', 30)` |
 | Views of a screen | `Segmented` (Upcoming / Past) |
 | Status, person, nothing yet, loading | `Badge variant`, `Avatar name src`, `EmptyState icon title description action`, `ListSkeleton` |
-| An owner's numbers (orders today, revenue, low stock) | `StatGrid` of `Stat label value hint trend={{ label: '+12%', direction: 'up' }} href` |
+| A number someone acts on (low stock to reorder, orders to confirm) | In its row (`trailing`) or the Screen's `description` ("6 waiting"). On a site owner's overview: `StatGrid` of `Stat label value hint href`, each one a link to what it counts; never stat boxes for show |
 | Actions | `Button variant="default" \| "tinted" \| "secondary" \| "outline" \| "ghost" \| "destructive" \| "link" size="sm" \| "lg" \| "icon"` |
 | After a change | `toast.success('Booking sent')` (from `sonner`) |
 | Dates, times, money | `formatDay`, `formatTime`, `formatMoney` from `@/lib/format` (Phnom Penh time, `$` and `៛`) |
@@ -58,10 +58,10 @@ How this app's screens are built: read it before building or changing one. Build
 
 - Colors only through the tokens in `app/globals.css`: `bg-background`, `bg-card`, `bg-muted`, `text-foreground`, `text-muted-foreground`, `bg-primary` + `text-primary-foreground` (the main button, the selection), `text-primary-ink` (colored text, links), `bg-primary/12` (a tint), `text-success`, `text-warning`, `text-destructive`. Never hex colors, `text-black`, `bg-white` or `gray-*`: they break dark mode and the look design_app gives the app.
 - Color does work on every screen, never a white page of grey cards with one colored button: the page is tinted, the side bar and top bar are colored (`bg-nav`), the current tab is a filled pill, buttons are pills.
-- One feature block at the top of each tab's first screen: what matters now as one big number or line, in the feature fill. `<div className="d-spot"><div className="d-spot-value">3</div><p>to-dos left · 2 done</p></div>` (`components/todo/todo-app.tsx`). One a screen. `d-soft` is the quiet tint for a second highlight.
-- Someone signed out sees the welcome page, not a card in the shell: `components/welcome.tsx` (`d-public` hides the side bar and the bars; the app's name huge in the feature fill, what it does for them, one sign-in button, three true facts). Change its words for the app; other public pages (a shared link, a profile) are `d-public` too.
+- The first screen is the work itself, laid out as KOOMPI Cloud's design_app plans it for this business (`plan.firstScreen`: a queue, a board, a ledger, a stock list, a roster…), with the plan's main action as its one filled button. No big-number block, no row of stat boxes, no greeting: a number shows only where someone acts on it, in its row or as the Screen's `description` (`"3 left · 2 done"`, `components/todo/todo-app.tsx`). `d-soft` is the tint for what is selected, new or being served; the feature fill (`d-spot`) is for the welcome page and a public screen read from afar (a waiting room's), never a signed-in screen.
+- Someone signed out sees the welcome page, not a card in the shell: `components/welcome.tsx` (`d-public` hides the side bar and the bars; a real picture of the place or its work as the art's `img`, or the plain feature fill; the app's name small, an h1 saying what it does and for whom, one line, one sign-in button). No row of facts or numbers, never the name huge. Change its words for the app; other public pages (a shared link, a profile) are `d-public` too.
 - Text on a fill is its `-foreground` token; muted text never lighter than `text-muted-foreground`.
-- Type: `text-title` (a screen, big and bold), `text-heading` (a section), 15 to 16px text, `text-sm` details, `text-xs` badges; `d-spot-value` for the one big number.
+- Type: `text-title` (a screen, big and bold), `text-heading` (a section), 16px text, `text-sm` (14px) details and nothing anyone reads under it; smaller only for a tab's label or a badge (the components' own). Numbers at the size of the text around them, in tabular figures (`tabular-nums`).
 - Space groups: a title close to its detail, sections apart. Fewer boxes: no card in a card.
 - One filled button per view; a row is itself the target (no button on every row).
 - lucide-react icons, one size per place. A row's icon only when it differs from row to row; never emoji or text symbols as icons, no sparkles for AI.
@@ -149,7 +149,9 @@ The app installs to a phone's home screen and opens as a Telegram Mini App (a bo
 - Nav spread down the side bar (`justify-between`), or the screen's title beside the app's name in a bar.
 - Two light/dark icons at once, or theme code of your own: the `<head>` script and `ThemeToggle` do it, with no hydration warning.
 - A form or a list across a whole wide screen.
-- Black text on a saturated button; a gradient or glow anywhere but the feature fill (`d-spot`, the welcome page).
+- Black text on a saturated button; a gradient, glass (`backdrop-blur`) or glow of your own: the look's feature fill (`d-spot`, on the welcome page) is the only one.
+- A number for show: a big-number block, stat boxes nobody acts on, a chart that answers no question, a row of facts on the welcome page.
+- A card in a card; a button that does nothing when tapped; emoji or an icon that only decorates.
 - A grey side bar, white cards with a thin border and one colored button: the plain look of a component kit.
 - Raw `<input type="date">` or `type="time"` when the choices are known.
 - A hand-made header, footer, cart or checkout on a site: SiteShell, SiteFooter and the shop parts. A check of who is the owner in the browser only (Owner and admins).

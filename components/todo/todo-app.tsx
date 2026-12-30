@@ -17,8 +17,8 @@ import { Welcome } from '@/components/welcome';
 import { SupportCard } from '@/components/todo/support-card';
 
 /**
- * The main screen (DESIGN.md): a Screen with its title and main action, the
- * feature block (d-spot: what matters now, as one big number), a Segmented
+ * The main screen (DESIGN.md): a Screen with its title, its count as the
+ * description line and its main action, a Segmented
  * switch between two views, the List, its empty state, and a Sheet for the
  * form. The layout's AppShell puts the tabs around it. Signed out it is the
  * welcome page. Adding a to-do still signs in first when the session ended,
@@ -57,12 +57,11 @@ export function TodoApp() {
   if (ready && !user) return <Welcome />;
 
   return (
-    <Screen title="To-dos" action={<span className="hidden sm:block">{add}</span>}>
-      <div className="d-spot">
-        <div className="d-spot-value">{loading ? '–' : open.length}</div>
-        <p>{loading ? 'Loading your list' : `${open.length === 1 ? 'to-do' : 'to-dos'} left · ${done.length} done`}</p>
-      </div>
-
+    <Screen
+      title="To-dos"
+      description={loading ? 'Loading your list' : `${open.length} left · ${done.length} done`}
+      action={<span className="hidden sm:block">{add}</span>}
+    >
       <Segmented
         aria-label="Show"
         value={view}
